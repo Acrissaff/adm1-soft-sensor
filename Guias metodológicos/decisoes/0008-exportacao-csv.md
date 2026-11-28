@@ -18,7 +18,7 @@ convenções de estado **mudam com a fase** da corrente, e o eixo de tempo grava
 
 ## Decisão
 
-Dois arquivos na raiz do projeto, com as mesmas 108 colunas, uma linha por instante:
+Dois arquivos na raiz do projeto, com as mesmas 109 colunas, uma linha por instante:
 
 - `series_dyn.csv` — **grade nativa** (passos do solver): auditoria e conferência;
 - `dataset_1h.csv` — **grade regular de 1 h** (241 linhas): o dataset de trabalho.
@@ -28,6 +28,7 @@ Colunas prefixadas pela corrente:
 | Grupo | Colunas | Unidade |
 |---|---|---|
 | tempo | `t` | d |
+| operação | `HRT` | d |
 | estados — influente | `inf_<ID>`, 27 componentes + `inf_Q` | mg/L; m³/d |
 | estados — efluente | `eff_<ID>`, idem | mg/L; m³/d |
 | estados — biogás | `gas_<ID>`, idem | mg/L (gás); m³/d |
@@ -38,6 +39,13 @@ Colunas prefixadas pela corrente:
 No `ADM1_Dyn`, a física do pós-processamento vive em `derivar(estados_efluente,
 estados_influente, estados_gas, Q_gas)`, aplicada **duas vezes**: à grade nativa e à grade
 reamostrada. Assim não há duas versões da mesma conta, só duas grades.
+
+O `HRT` **não** é imposto pela simulação dinâmica: o reator tem `V_liq` fixo (850 m³,
+dimensionado para 5 d a 170 m³/d) e o tempo de detenção passa a resultar da vazão de cada
+instante. A coluna é, portanto, `HRT = V_liq/inf_Q` — 5 d enquanto o influente está em
+170 m³/d, mudando junto com a vazão, que é o que um valor fixo de HRT deixou de representar.
+Por ser condição de operação e não observável derivado do estado, ela entra em
+`montar_tabela` (mesma expressão nas duas grades) e não em `derivar`.
 
 Reamostragem para 1 h — **os estados são interpolados e os derivados são recalculados**:
 
@@ -86,14 +94,15 @@ passo máximo exatamente 1/24 d.
 
 ## Evidências
 
-`python ADM1_Dyn` (10 d, BDF, `max_step = 1/24` d) → `series_dyn.csv` 278 × 108 e
-`dataset_1h.csv` 241 × 108.
+`python ADM1_Dyn` (10 d, BDF, `max_step = 1/24` d) → `series_dyn.csv` 278 × 109 e
+`dataset_1h.csv` 241 × 109.
 
 | Verificação | Resultado |
 |---|---|
 | grade do `dataset_1h` | 241 linhas, passo 1/24 d em **todos** os intervalos |
 | resíduo do balanço de cargas | 1,9 × 10⁻³ (nativa) e 2,4 × 10⁻³ mg/L como CaCO₃ (1 h) |
 | `inf_*` na grade | constante (ffill correto), `inf_Q` = 170 m³/d |
+| `HRT` | 5,0 d nos dois arquivos (`850/170`), ou seja, o valor de projeto recuperado da vazão |
 | `gas_Q` | 0 → 2.238 m³/d |
 | CH₄ base seca | 92,5% → 95,4% |
 | `tan_inf` / `tan_eff` | 140,07 → 1.323,6 / 1.705,9 mg N/L |

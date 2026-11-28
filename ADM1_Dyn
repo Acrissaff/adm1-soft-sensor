@@ -41,10 +41,12 @@ dyn_influent = DI(ID = 'dyn_influent',
 # Set influent flowrate and concentration
 C_mw = get_mw({'C':1})        # molecular weight of carbon
 N_mw = get_mw({'N':1})        # molecular weight of nitrogen
-Q = 170
-# Assume an HRT of 5 days, and the gas volume is 10% of the liquid volume in the reactor
-HRT = 5
-AD = su.AnaerobicCSTR('AD', ins=(inf,), outs=(gas, eff), model=adm1, V_liq=Q*HRT, V_gas=Q*HRT*0.1, T=Temp)
+Q = 170                     # nominal design flowrate [m3/d]
+# The reactor has a fixed liquid volume: the dynamic simulation imposes no retention time.
+# It was sized for 5 d at the nominal flowrate, and the gas volume is 10% of the liquid volume.
+V_liq = Q * 5               # [m3]
+V_gas = V_liq * 0.1         # [m3]
+AD = su.AnaerobicCSTR('AD', ins=(inf,), outs=(gas, eff), model=adm1, V_liq=V_liq, V_gas=V_gas, T=Temp)
 
 # anaerobic CSTR with influent, effluent, and biogas
 # before running the simulation, 'outs' have nothing
@@ -274,6 +276,10 @@ print(f'Resíduo máximo do balanço de cargas (grade 1 h): {np.abs(reg["residuo
 def montar_tabela(tempo, inf_mgL, inf_Q, eff_mgL, eff_Q, gas_gm3, gas_Q, derivados):
     '''Monta a tabela exportável: estados das correntes + variáveis de pós-processamento.'''
     dados = {'t': np.asarray(tempo)}                          # [d]
+    # HRT = V_liq/Q: with a fixed liquid volume, it follows the dynamic influent flow
+    Q_in = np.asarray(inf_Q, dtype=float)
+    dados['HRT'] = np.divide(V_liq, Q_in,
+                             out=np.full(Q_in.shape, np.nan), where=Q_in > 0)  # [d]
     for prefixo, matriz, Q in (('inf', inf_mgL, inf_Q), ('eff', eff_mgL, eff_Q),
                                ('gas', gas_gm3, gas_Q)):
         matriz = np.asarray(matriz)
