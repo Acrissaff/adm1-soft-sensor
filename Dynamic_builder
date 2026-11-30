@@ -1,7 +1,12 @@
+from ast import For
+
 import pandas as pd
+import numpy as np
 
 # Conversion from kg/m3 to mg/L for the DynamicInfluent CSV
 Fac = 1000
+
+days = 300 # Número de dias de simulação
 
 # Set influent flowrate and concentration
 C_mw = 12.0107       # molecular weight of carbon
@@ -36,10 +41,9 @@ concentrations_kg_m3 = {
     'S_an':0.02,
 }
 
-
 #Construindo dataframe com os dados de entrada, componentes por coluna e tempo por linha, para alimentar o Dynamic Influent
 df_influent = pd.DataFrame(concentrations_kg_m3, index=[0])
-for i in range(1, 241):  #criando 10 dias de dados de entrada, com passo de 1 hora
+for i in range(1, 24*days):  #criando 10 dias de dados de entrada, com passo de 1 hora
     df_influent = pd.concat([df_influent, pd.DataFrame(concentrations_kg_m3, index=[i])], ignore_index=True)
 # Convert concentration columns once; keep time and flow unchanged.
 df_influent.loc[:, list(concentrations_kg_m3)] *= Fac
@@ -49,7 +53,125 @@ df_influent['t'] = pd.date_range(start='2023-01-01', periods=len(df_influent), f
 df_influent['t'] = (df_influent['t'] - df_influent['t'].iloc[0]).dt.total_seconds() / (24 * 3600)
 #Adicionando a coluna de vazão, com o valor de Q
 df_influent['Q'] = Q
-#Para t>=5 reduzindo 170 para 5 m3/d, para simular uma perturbação no sistema
-#df_influent.loc[df_influent['t'] >= 5, 'Q'] = 100
 
-df_influent.to_csv('influent_data.csv', index=False)
+
+def stochastic_trend_noise(df, rng):
+    """
+    Random walk com drift, e pequeno passo e drift de variança.
+    y_t = start + mu * t + sum(eta_1..eta_t),  mu ~ N(mean_drift, sigma_drift^2)
+    - Afasta-se do valor inicial (via mu e via variância do random walk).
+    - Mantém continuidade (sigma_step pequeno).
+    """
+    scale = df.iloc[0]
+    start = 0
+    
+    sigma_step = 0.001*scale
+    sigma_drift = 0.00005*scale
+    mean_drift =0.0*scale
+    
+
+    mu = rng.normal(mean_drift, sigma_drift)
+    eta = rng.normal(0, sigma_step, size=len(df))
+    eta[0] = start
+    return start + mu * np.arange(len(df)) + np.cumsum(eta)
+
+
+#Aplicando a função de ruído estocástico para cada coluna do DataFrame:
+def apply_stochastic_noise(df, rng,  apply_to=['X_c', 'X_ch', 'X_pr', 'X_li','X_I', 'Q'], bounds=None):
+    for col in df.columns:
+        if col in apply_to:
+            df[col] = (df[col] + stochastic_trend_noise(df[col], rng)).clip(lower=bounds[col][0], upper=bounds[col][1])
+    return df
+
+#Definindo os limites para cada variável
+bounds = {
+    'X_c': (500, 4000), #Cerca 12,5% para lower bound e 100% valor inicial para upper bound 
+    'X_ch': (625, 10000),
+    'X_pr': (5000, 40000),
+    'X_li': (1250, 10000),
+    'X_I': (6250, 50000),
+    'Q': (14, 425) #Limitado a 60 dias de HRT em lower bound e 2 dias em upper bound
+}
+
+def simular_experimentos(experiments=5):
+
+    for x in range(experiments):
+
+        rng = np.random.default_rng(x)
+
+        df_noise = apply_stochastic_noise(df_influent.copy(), rng, bounds=bounds)
+
+        #Plotting the results
+        import matplotlib.pyplot as plt
+        plot = df_noise[['t','X_c', 'X_ch', 'X_pr', 'X_li','X_I', 'Q']].plot(x='t', subplots=True, figsize=(15, 10), title='Influent Data with Stochastic Noise')
+        #Salvando a figura em um arquivo PNG
+        plt.savefig(f'influent_data_with_stochastic_noise_{x}.png', dpi=300)
+        plt.show()
+
+        df_noise.to_csv(f'influent_data_with_stochastic_noise_{x}.csv', index=False)
+
+
+def degraus(df, var = 'Q', dur = [50], step = [100], start = [60]):
+    df_degraus = df
+    df_degraus['t'] = df_degraus['t'].astype(float)
+    for dur, step, start in zip( dur, step, start):
+        for i in range(len(df_degraus)):
+            if df_degraus['t'][i] >= start and df_degraus['t'][i] < start + dur:
+                df_degraus.loc[i, var] = step
+    return df_degraus
+
+def simular_degraus(degraus_list):
+    i = 0
+    for exp in degraus_list:
+        dur = exp['dur']
+        step = exp['step']
+        start = exp['start']
+        df_degraus = degraus(df_influent.copy(), var = 'Q', dur=dur, step=step, start=start)
+        #Plotting the results
+        import matplotlib.pyplot as plt
+        plot = df_degraus[['t','Q']].plot(x='t', subplots=True, figsize=(15, 10), title='Influent Data with Step Changes')
+        #Salvando a figura em um arquivo PNG
+        plt.savefig(f'influent_data_with_step_changes_{i}.png', dpi=300)
+        plt.show()
+
+        df_degraus.to_csv(f'influent_data_with_step_changes_{i}.csv', index=False)
+        i += 1
+
+
+degrau_1 = {
+    'dur': [100],  # duração do degrau em dias
+    'step': [50],  # valor do degrau
+    'start': [60]   # instante de início do degrau
+}
+
+degrau_2 = {
+    'dur': [100],  # duração do degrau em dias
+    'step': [290],  # valor do degrau       
+    'start': [60]   # instante de início do degrau
+}
+
+degrau_3 = {
+    'dur': [30, 30, 30],  # duração do degrau em dias
+    'step': [290, 270, 250],  # valor do degrau       
+    'start': [50, 150, 250]   # instante de início do degrau
+}
+
+degrau_4 = {
+    'dur': [30, 30, 30],  # duração do degrau em dias
+    'step': [50, 70, 90],  # valor do degrau       
+    'start': [50, 150, 250]   # instante de início do degrau
+}
+
+degrau_5 = {
+    'dur': [30, 30, 30],
+    'step': [100, 50, 200],
+    'start': [50, 150, 250]
+}
+degraus_list = [degrau_1, degrau_2, degrau_3, degrau_4, degrau_5]
+
+#Para simular degraus, descomente a linha abaixo
+simular_degraus(degraus_list)
+
+#Para simular 5 experimentos com ruído estocástico, descomente a linha abaixo
+#simular_experimentos(experiments=5)
+
