@@ -19,6 +19,10 @@ ENV/
 # --- Referência bibliográfica: mantida no disco, fora do histórico ---
 *.pdf
 
+# --- Dados e imagens gerados/localmente ---
+*.csv
+*.png
+
 # --- Arquivos grandes / compactados ---
 *.zip
 *.7z

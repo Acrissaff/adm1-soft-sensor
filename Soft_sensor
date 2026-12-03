@@ -1,0 +1,39 @@
+import pandas as pd
+from pathlib import Path
+
+#Realizando leituras de csv
+influent_data_path_degrau = Path(r"C:\Users\ACRIS\Documents\0 - PEQ\Cursos\Aprendizado de Máquina\Projeto\Experimentos\Experimentos Degrau")
+influent_data_path_stoch = Path(r"C:\Users\ACRIS\Documents\0 - PEQ\Cursos\Aprendizado de Máquina\Projeto\Experimentos\Experimentos Estocásticos")
+result_path_degrau = Path(r"C:\Users\ACRIS\Documents\0 - PEQ\Cursos\Aprendizado de Máquina\Projeto\Experimentos\Experimentos Degrau\resultados")
+result_path_stoch = Path(r"C:\Users\ACRIS\Documents\0 - PEQ\Cursos\Aprendizado de Máquina\Projeto\Experimentos\Experimentos Estocásticos\resultados")
+
+def read_influent_data_degrau():
+    influent_data_degrau = []
+    for arquivo in influent_data_path_degrau.glob("*influent_data_with_step_changes*.csv"):
+        df = pd.read_csv(arquivo, sep=',', decimal='.')
+        influent_data_degrau.append(df)
+    return influent_data_degrau
+
+def read_influent_data_stoch():
+    influent_data_stoch = []
+    for arquivo in influent_data_path_stoch.glob("*influent_data_with_stochastic_changes*.csv"):
+        df = pd.read_csv(arquivo, sep=',', decimal='.')
+        influent_data_stoch.append(df)
+    return influent_data_stoch
+
+def read_results_degrau():
+    results_degrau = []
+    for arquivo in result_path_degrau.glob("*dataset_1h*.csv"):
+        df = pd.read_csv(arquivo, sep=',', decimal='.')
+        results_degrau.append(df)
+    return results_degrau
+
+def read_results_stoch():
+    results_stoch = []
+    for arquivo in result_path_stoch.glob("*dataset_1h*.csv"):
+        df = pd.read_csv(arquivo, sep=',', decimal='.')
+        results_stoch.append(df)
+    return results_stoch
+
+resultados_degrau = read_results_degrau()
+print(resultados_degrau[0].head())
