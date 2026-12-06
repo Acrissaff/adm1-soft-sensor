@@ -1,5 +1,10 @@
 import pandas as pd
 from pathlib import Path
+import torch
+import torch.nn as nn
+from torch.utils.data import DataLoader, TensorDataset
+import numpy as np
+
 
 #Realizando leituras de csv
 influent_data_path_degrau = Path(r"C:\Users\ACRIS\Documents\0 - PEQ\Cursos\Aprendizado de Máquina\Projeto\Experimentos\Experimentos Degrau")
@@ -8,32 +13,263 @@ result_path_degrau = Path(r"C:\Users\ACRIS\Documents\0 - PEQ\Cursos\Aprendizado 
 result_path_stoch = Path(r"C:\Users\ACRIS\Documents\0 - PEQ\Cursos\Aprendizado de Máquina\Projeto\Experimentos\Experimentos Estocásticos\resultados")
 
 def read_influent_data_degrau():
-    influent_data_degrau = []
-    for arquivo in influent_data_path_degrau.glob("*influent_data_with_step_changes*.csv"):
-        df = pd.read_csv(arquivo, sep=',', decimal='.')
-        influent_data_degrau.append(df)
-    return influent_data_degrau
+    return { 
+        arquivo.stem: pd.read_csv(arquivo, sep=',', decimal='.') 
+        for arquivo in sorted(
+            influent_data_path_degrau.glob(
+                "*influent_data_with_step_changes*.csv"
+                )
+            )
+         }
 
 def read_influent_data_stoch():
-    influent_data_stoch = []
-    for arquivo in influent_data_path_stoch.glob("*influent_data_with_stochastic_changes*.csv"):
-        df = pd.read_csv(arquivo, sep=',', decimal='.')
-        influent_data_stoch.append(df)
-    return influent_data_stoch
+    return { 
+        arquivo.stem: pd.read_csv(arquivo, sep=',', decimal='.') 
+        for arquivo in sorted(
+            influent_data_path_stoch.glob(
+                "*influent_data_with_stochastic_noise*.csv"
+                )
+            )
+         }
 
 def read_results_degrau():
-    results_degrau = []
-    for arquivo in result_path_degrau.glob("*dataset_1h*.csv"):
-        df = pd.read_csv(arquivo, sep=',', decimal='.')
-        results_degrau.append(df)
-    return results_degrau
+    return { 
+        arquivo.stem: pd.read_csv(arquivo, sep=',', decimal='.') 
+        for arquivo in sorted(
+            result_path_degrau.glob(
+                "*dataset_1h*.csv"
+                )
+            )
+         }
 
 def read_results_stoch():
-    results_stoch = []
-    for arquivo in result_path_stoch.glob("*dataset_1h*.csv"):
-        df = pd.read_csv(arquivo, sep=',', decimal='.')
-        results_stoch.append(df)
-    return results_stoch
+    return { 
+        arquivo.stem: pd.read_csv(arquivo, sep=',', decimal='.') 
+        for arquivo in sorted(
+            result_path_stoch.glob(
+                "*dataset_1h*.csv"
+                )
+            )
+         }
 
+#Extraindo tabelas de dados e armazenando em dicionários, com os títulos dos arquivos como chaves
+
+#entradas_degrau = read_influent_data_degrau()
+#entradas_stoch = read_influent_data_stoch()
 resultados_degrau = read_results_degrau()
-print(resultados_degrau[0].head())
+
+resultados_stoch = read_results_stoch()
+
+#chaves_entradas_degrau = list(entradas_degrau.keys())
+#chaves_entradas_stoch = list(entradas_stoch.keys())
+chaves_resultados_degrau = list(resultados_degrau.keys())
+chaves_resultados_stoch = list(resultados_stoch.keys())
+
+#Separando os dados de treinamento e teste para cada experimento
+#Experimentos 0 - 3 servirão como treinamento, enquanto os experimentos 4 servirão como teste.
+#Experimentos reservados para teste 
+teste = 1
+#Experimentos Degrau
+experimentos_degrau_treinamento = [
+    resultados_degrau[chaves_resultados_degrau[i]] 
+    for i in range(len(chaves_resultados_degrau)-teste)]
+
+experimentos_degrau_teste = [
+    resultados_degrau[chaves_resultados_degrau[i]] 
+    for i in range(len(chaves_resultados_degrau)-teste, len(chaves_resultados_degrau))]
+
+#Experimentos Estocásticos
+experimentos_stoch_treinamento = [
+    resultados_stoch[chaves_resultados_stoch[i]] 
+    for i in range(len(chaves_resultados_stoch)-teste)]
+
+experimentos_stoch_teste = [
+    resultados_stoch[chaves_resultados_stoch[i]] 
+    for i in range(len(chaves_resultados_stoch)-teste, len(chaves_resultados_stoch))]
+
+
+exp_train = experimentos_degrau_treinamento + experimentos_stoch_treinamento
+exp_test = experimentos_degrau_teste + experimentos_stoch_teste
+
+#Definindo as variáveis de entrada e saída para cada experimento
+#Variáveis de entrada - Simulação das análises de uma planta de tratamento de esgoto
+in_var = ['t', 'HRT','pH', 'alk_hco3', 'alk_vfa', 'alk_total', 
+          'acidez_volatil_total', 'ts_inf', 'vss_inf', 'ts_eff', 'vss_eff', 
+          'cod_inf', 'cod_eff', 'tan_inf', 'tan_eff', 'fan_eff']
+
+in_var_no_t = [ 'HRT','pH', 'alk_hco3', 'alk_vfa', 'alk_total', 
+          'acidez_volatil_total', 'ts_inf', 'vss_inf', 'ts_eff', 'vss_eff', 
+          'cod_inf', 'cod_eff', 'tan_inf', 'tan_eff', 'fan_eff']
+
+#Variáveis de saída - Resultados de uma operação fração gasosa
+out_gas_var = ['t', 'gas_S_h2', 'gas_S_ch4', 'gas_S_IC', 'gas_H2O','gas_Q', 'gas_x_S_h2',
+                'gas_x_seca_S_h2', 'gas_x_S_ch4', 'gas_x_seca_S_ch4', 'gas_x_S_IC', 'gas_x_seca_S_IC', 
+                'gas_x_H2O', 'gas_x_seca_H2O'] 
+#Variáveis de saída - Resultados de uma operação fração líquida
+out_liq_var = ['t', 'eff_S_su', 'eff_S_aa', 'eff_S_fa', 'eff_S_va', 'eff_S_bu',
+                'eff_S_pro', 'eff_S_ac', 'eff_S_h2', 'eff_S_ch4', 'eff_S_IC', 
+                'eff_S_IN', 'eff_S_I', 'eff_X_c', 'eff_X_ch', 'eff_X_pr', 'eff_X_li', 
+                'eff_X_su', 'eff_X_aa', 'eff_X_fa', 'eff_X_c4', 'eff_X_pro', 'eff_X_ac', 
+                'eff_X_h2', 'eff_X_I', 'eff_S_cat', 'eff_S_an', 'eff_H2O', 'eff_Q']
+#Variáveis de saída - Concentração de ácidos graxos voláteis (VFA)
+out_liq_vfa = ['t', 'eff_S_va', 'eff_S_bu', 'eff_S_pro', 'eff_S_ac']
+#Variáveis de saída - Concentração de nitrogênio inorgânico (N)
+out_liq_nitro = ['t', 'eff_S_IN']
+#Concentração de biomassa (X)
+out_liq_biomass = ['t', 'eff_X_su', 'eff_X_aa', 'eff_X_fa', 'eff_X_c4', 'eff_X_pro', 'eff_X_ac', 'eff_X_h2']
+
+
+#Filtrando as colunas para dados de treinamento 
+# e aplicando mascara que simula amostra diária
+def filter_columns(df_list, var_list):
+    df_list = [
+    df_list[i].loc[df_list[i]['t'] % 1 == 0 ,var_list] 
+    for i in range(len(df_list))]
+    return df_list
+
+exp_train_var_x = filter_columns(exp_train, in_var)
+exp_test_var_x = filter_columns(exp_test, in_var)
+
+exp_train_var_y_gas = filter_columns(exp_train, out_gas_var)
+exp_train_var_y_liq = filter_columns(exp_train, out_liq_var)
+exp_train_var_y_liq_vfa = filter_columns(exp_train, out_liq_vfa)
+
+exp_train_var_y_liq_nitro = filter_columns(exp_train, out_liq_nitro)
+exp_test_var_y_liq_nitro = filter_columns(exp_test, out_liq_nitro)
+
+exp_train_var_y_liq_biomass = filter_columns(exp_train, out_liq_biomass)
+
+
+#Criando função para aplicar a máscara de amostragem nos dados (NÃO UTILIZADO NO MOMENTO )
+def apply_sampling_mask(df_list, desloc, sampling_interval, var_list):
+    for df in df_list:
+        amostrar = (df['t'] - desloc) % sampling_interval == 0 
+        df.loc[~amostrar, var_list] = pd.NA
+
+#Implementando a função de normalização dos dados min max
+
+def min_max_normalize(df_list, var_list, fit_df_list=None):
+    reference_df_list = df_list if fit_df_list is None else fit_df_list
+    reference_data = pd.concat(
+        [df.loc[:, var_list] for df in reference_df_list],
+        ignore_index=True
+    )
+    min_values = reference_data.min()
+    value_range = reference_data.max() - min_values
+    value_range = value_range.mask(value_range.eq(0), 1)
+
+    for df in df_list:
+        df.loc[:, var_list] = (df.loc[:, var_list] - min_values) / value_range
+
+    return df_list
+
+normalization_reference = [
+    df.loc[:, in_var_no_t].copy() for df in exp_train_var_x
+]
+normalization_reference_out = [
+    df.loc[:, out_liq_nitro[1:]].copy() for df in exp_train_var_y_liq_nitro
+]
+exp_train_var_x = min_max_normalize(exp_train_var_x, in_var_no_t)
+exp_test_var_x = min_max_normalize(
+    exp_test_var_x,
+    in_var_no_t,
+    fit_df_list=normalization_reference
+)
+
+exp_train_var_y_liq_nitro = min_max_normalize(
+    exp_train_var_y_liq_nitro, 
+    out_liq_nitro[1:])
+exp_test_var_y_liq_nitro = min_max_normalize(
+    exp_test_var_y_liq_nitro,
+    out_liq_nitro[1:],
+    fit_df_list=normalization_reference_out
+)
+
+#Eliminando a coluna de tempo e análises de nitrogenio dos dados de entrada
+for df in exp_train_var_x:
+    df.drop(columns=['t', 'tan_inf', 'tan_eff', 'fan_eff'], inplace=True)
+for df in exp_test_var_x:
+    df.drop(columns=['t', 'tan_inf', 'tan_eff', 'fan_eff'], inplace=True)
+#Eliminando a coluna de tempo e análises de nitrogenio dos dados de saída
+for df in exp_train_var_y_liq_nitro:
+    df.drop(columns=['t'], inplace=True)
+for df in exp_test_var_y_liq_nitro:
+    df.drop(columns=['t'], inplace=True)
+
+
+#Construindo janelas de dados para treinamento e teste
+def criar_janelas(experimentos_x, experimentos_y, feature_cols, sequence_length=7):
+    X_janelas = []
+    y_alvos = []
+
+    for df_x, df_y in zip(experimentos_x, experimentos_y):
+        x = df_x[feature_cols].to_numpy(dtype=np.float32)
+        y = df_y["eff_S_IN"].to_numpy(dtype=np.float32)
+
+        for fim in range(sequence_length - 1, len(x)):
+            X_janelas.append(x[fim - sequence_length + 1:fim + 1])
+            y_alvos.append(y[fim])
+
+    return (
+        np.stack(X_janelas),
+        np.asarray(y_alvos, dtype=np.float32).reshape(-1, 1)
+    )
+
+#Aplicando aos dataframes de treinamento e teste
+feature_cols = exp_train_var_x[0].columns.tolist()
+X_train, y_train = criar_janelas(exp_train_var_x, exp_train_var_y_liq_nitro, feature_cols)
+X_test, y_test = criar_janelas(exp_test_var_x, exp_test_var_y_liq_nitro, feature_cols)
+
+
+
+print(exp_train_var_x[0])
+print(exp_test_var_x[0])
+print(exp_train_var_y_liq_nitro[0])
+print(exp_test_var_y_liq_nitro[0])
+
+
+#Implementando uma rede LSTM para soft sensor
+#Construindo a classe do modelo LSTM
+class SoftSensorLSTM(nn.Module):
+    def __init__(self, n_features=12, hidden_size=32):
+        super().__init__()
+        self.lstm = nn.LSTM(
+            input_size=n_features,
+            hidden_size=hidden_size,
+            batch_first=True
+        )
+        self.output = nn.Linear(hidden_size, 1)
+
+    def forward(self, x):
+        sequencia, _ = self.lstm(x)
+        return self.output(sequencia[:, -1, :])
+
+#Carregando os dados de treinamento em um DataLoader
+dataset = TensorDataset(
+    torch.from_numpy(X_train),
+    torch.from_numpy(y_train)
+)
+#Construindo o loader de dados para treinamento
+loader = DataLoader(dataset, batch_size=32, shuffle=True)
+
+#Criando modelo, função de perda e otimizador
+model = SoftSensorLSTM(n_features=len(feature_cols))
+criterion = nn.MSELoss()
+optimizer = torch.optim.Adam(model.parameters(), lr=0.001)
+
+#Loop de treinamento
+for epoch in range(100):
+    model.train()
+    perda_total = float(0)
+
+    for x_batch, y_batch in loader:
+        optimizer.zero_grad()
+        y_pred = model(x_batch)
+        loss = criterion(y_pred, y_batch)
+        loss.backward()
+        optimizer.step()
+
+        perda_total += loss.item() * x_batch.size(0)
+
+    perda_media = perda_total
+    print(f"Época {epoch + 1}: perda total = {perda_media:.8f}")
