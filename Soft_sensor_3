@@ -152,12 +152,9 @@ exp_test_var_x = filter_columns(exp_test, in_var)
 exp_train_var_y_gas = filter_columns(exp_train, out_gas_var)
 exp_train_var_y_liq = filter_columns(exp_train, out_liq_var)
 exp_train_var_y_liq_vfa = filter_columns(exp_train, out_liq_vfa)
-
-exp_train_var_y_liq_nitro = filter_columns(exp_train, out_liq_nitro)
-exp_val_var_y_liq_nitro = filter_columns(exp_val, out_liq_nitro)
-exp_test_var_y_liq_nitro = filter_columns(exp_test, out_liq_nitro)
-
 exp_train_var_y_liq_biomass = filter_columns(exp_train, out_liq_biomass)
+exp_val_var_y_liq_biomass = filter_columns(exp_val, out_liq_biomass)
+exp_test_var_y_liq_biomass = filter_columns(exp_test, out_liq_biomass)
 
 
 #Criando função para aplicar a máscara de amostragem nos dados (NÃO UTILIZADO NO MOMENTO )
@@ -185,12 +182,11 @@ def min_max_normalize(df_list, var_list, fit_df_list=None):
 
 
 #Função de captura dos parâmetros de normalização
-def norm_param(referencia, coluna):
-    ref = pd.concat(referencia, ignore_index=True)[coluna]
-    alvo_min = ref.min()
-    alvo_amplitude = ref.max() - alvo_min
-    if alvo_amplitude == 0:
-        alvo_amplitude = 1
+def norm_param(referencia, colunas):
+    ref = pd.concat(referencia, ignore_index=True)[colunas]
+    alvo_min = ref.min().to_numpy()
+    alvo_amplitude = (ref.max() - ref.min()).to_numpy().copy()
+    alvo_amplitude[alvo_amplitude == 0] = 1
     return alvo_min, alvo_amplitude
 
 
@@ -205,9 +201,10 @@ normalization_reference = [
     df.loc[:, in_var[1:]].copy() for df in exp_train_var_x
 ]
 normalization_reference_out = [
-    df.loc[:, out_liq_nitro[1:]].copy() for df in exp_train_var_y_liq_nitro
+    df.loc[:, out_liq_biomass[1:]].copy() for df in exp_train_var_y_liq_biomass
 ]
-params_escala_alvo = norm_param(normalization_reference_out, "eff_S_IN")
+target_cols = out_liq_biomass[1:]
+params_escala_alvo = norm_param(normalization_reference_out, target_cols)
 exp_train_var_x = min_max_normalize(exp_train_var_x, in_var[1:])
 
 exp_val_var_x = min_max_normalize(
@@ -220,45 +217,50 @@ exp_test_var_x = min_max_normalize(
     fit_df_list=normalization_reference
 )
 #Dados de saída
-exp_train_var_y_liq_nitro = min_max_normalize(
-    exp_train_var_y_liq_nitro, 
-    out_liq_nitro[1:])
-exp_val_var_y_liq_nitro = min_max_normalize(
-    exp_val_var_y_liq_nitro,
-    out_liq_nitro[1:],
+exp_train_var_y_liq_biomass = min_max_normalize(
+    exp_train_var_y_liq_biomass,
+    target_cols)
+exp_val_var_y_liq_biomass = min_max_normalize(
+    exp_val_var_y_liq_biomass,
+    target_cols,
     fit_df_list=normalization_reference_out
 )
-exp_test_var_y_liq_nitro = min_max_normalize(
-    exp_test_var_y_liq_nitro,
-    out_liq_nitro[1:],
+exp_test_var_y_liq_biomass = min_max_normalize(
+    exp_test_var_y_liq_biomass,
+    target_cols,
     fit_df_list=normalization_reference_out
 )
 
 
-#Eliminando a coluna de tempo e análises de nitrogenio dos dados de entrada
+#Removendo o tempo dos dados de entrada e saída
 for df in exp_train_var_x:
-    df.drop(columns=['t', 'tan_inf', 'tan_eff', 'fan_eff'], inplace=True)
-for df in exp_val_var_x:
-    df.drop(columns = ['t', 'tan_inf', 'tan_eff', 'fan_eff'], inplace=True )
-for df in exp_test_var_x:
-    df.drop(columns=['t', 'tan_inf', 'tan_eff', 'fan_eff'], inplace=True)
-#Eliminando a coluna de tempo e análises de nitrogenio dos dados de saída
-for df in exp_train_var_y_liq_nitro:
     df.drop(columns=['t'], inplace=True)
-for df in exp_val_var_y_liq_nitro:
-    df.drop(columns = ['t'], inplace=True)
-for df in exp_test_var_y_liq_nitro:
+for df in exp_val_var_x:
+    df.drop(columns=['t'], inplace=True)
+for df in exp_test_var_x:
+    df.drop(columns=['t'], inplace=True)
+for df in exp_train_var_y_liq_biomass:
+    df.drop(columns=['t'], inplace=True)
+for df in exp_val_var_y_liq_biomass:
+    df.drop(columns=['t'], inplace=True)
+for df in exp_test_var_y_liq_biomass:
     df.drop(columns=['t'], inplace=True)
 
 
 #Construindo janelas de dados para treinamento e teste
-def criar_janelas(experimentos_x, experimentos_y, feature_cols, sequence_length=7):
+def criar_janelas(
+    experimentos_x,
+    experimentos_y,
+    feature_cols,
+    target_cols,
+    sequence_length=7
+):
     X_janelas = []
     y_alvos = []
 
     for df_x, df_y in zip(experimentos_x, experimentos_y):
         x = df_x[feature_cols].to_numpy(dtype=np.float32)
-        y = df_y["eff_S_IN"].to_numpy(dtype=np.float32)
+        y = df_y[target_cols].to_numpy(dtype=np.float32)
 
         for fim in range(sequence_length - 1, len(x)):
             X_janelas.append(x[fim - sequence_length + 1:fim + 1])
@@ -266,32 +268,38 @@ def criar_janelas(experimentos_x, experimentos_y, feature_cols, sequence_length=
 
     return (
         np.stack(X_janelas),
-        np.asarray(y_alvos, dtype=np.float32).reshape(-1, 1)
+        np.asarray(y_alvos, dtype=np.float32)
     )
 
 #Aplicando aos dataframes de treinamento e teste
 feature_cols = exp_train_var_x[0].columns.tolist()
-X_train, y_train = criar_janelas(exp_train_var_x, exp_train_var_y_liq_nitro, feature_cols)
-X_val, y_val = criar_janelas(exp_val_var_x, exp_val_var_y_liq_nitro, feature_cols)
-X_test, y_test = criar_janelas(exp_test_var_x, exp_test_var_y_liq_nitro, feature_cols)
+X_train, y_train = criar_janelas(
+    exp_train_var_x, exp_train_var_y_liq_biomass, feature_cols, target_cols
+)
+X_val, y_val = criar_janelas(
+    exp_val_var_x, exp_val_var_y_liq_biomass, feature_cols, target_cols
+)
+X_test, y_test = criar_janelas(
+    exp_test_var_x, exp_test_var_y_liq_biomass, feature_cols, target_cols
+)
 
 #print(exp_train_var_x[0])
 #print(exp_test_var_x[0])
-#print(exp_train_var_y_liq_nitro[0])
-#print(exp_test_var_y_liq_nitro[0])
+#print(exp_train_var_y_liq_biomass[0])
+#print(exp_test_var_y_liq_biomass[0])
 
 
 #Implementando uma rede LSTM para soft sensor
 #Construindo a classe do modelo LSTM
 class SoftSensorLSTM(nn.Module):
-    def __init__(self, n_features=12, hidden_size=32):
+    def __init__(self, n_features=15, hidden_size=32, n_outputs=7):
         super().__init__()
         self.lstm = nn.LSTM(
             input_size=n_features,
             hidden_size=hidden_size,
             batch_first=True
         )
-        self.output = nn.Linear(hidden_size, 1)
+        self.output = nn.Linear(hidden_size, n_outputs)
 
     def forward(self, x):
         sequencia, _ = self.lstm(x)
@@ -326,7 +334,10 @@ loader_test = DataLoader(dataset_test, batch_size=32, shuffle=False)
 
 
 #Criando modelo, função de perda e otimizador
-model = SoftSensorLSTM(n_features=len(feature_cols))
+model = SoftSensorLSTM(
+    n_features=len(feature_cols),
+    n_outputs=len(target_cols)
+)
 criterion_MSE = nn.MSELoss()
 optimizer = torch.optim.Adam(model.parameters(), lr=0.001)
 
@@ -437,7 +448,7 @@ with torch.no_grad():
 predicoes_test = np.concatenate(predicoes_test, axis = 0)
 alvos_test = np.concatenate(alvos_test, axis=0)
 
-#Convertendo previsões e alvos para a escala original de eff_S_IN
+#Convertendo previsões e alvos para a escala original das biomassas
 predicoes_train = converter_escala_original(predicoes_train, params_escala_alvo)
 alvos_train = converter_escala_original(alvos_train, params_escala_alvo)
 predicoes_val = converter_escala_original(predicoes_val, params_escala_alvo)
@@ -446,28 +457,38 @@ predicoes_test = converter_escala_original(predicoes_test, params_escala_alvo)
 alvos_test = converter_escala_original(alvos_test, params_escala_alvo)
 
 def calcular_erros(pred, alvo):
-    erros =  pred - alvo
+    erros = pred - alvo
 
-    mse = np.mean(erros**2)
-    mae = np.mean(np.abs(erros))
-    rmse = np.sqrt(np.mean(erros**2))
+    mse = np.mean(erros**2, axis=0)
+    mae = np.mean(np.abs(erros), axis=0)
+    rmse = np.sqrt(mse)
     return mse, mae, rmse
 
 erro_train = calcular_erros(predicoes_train, alvos_train)
 erro_val = calcular_erros(predicoes_val, alvos_val)
 erro_test = calcular_erros(predicoes_test, alvos_test)
 
-metricas = pd.DataFrame(
-    {
-        "MSE": [erro_train[0], erro_val[0], erro_test[0]],
-        "MAE": [erro_train[1], erro_val[1], erro_test[1]],
-        "RMSE": [erro_train[2], erro_val[2], erro_test[2]],
-    },
-    index=["Treino", "Validação", "Teste"]
-)
-metricas.index.name = "Conjunto"
+linhas_metricas = []
+for conjunto, erros in (
+    ("Treino", erro_train),
+    ("Validação", erro_val),
+    ("Teste", erro_test)
+):
+    mse, mae, rmse = erros
+    for indice, variavel in enumerate(target_cols):
+        linhas_metricas.append(
+            {
+                "Conjunto": conjunto,
+                "Variável": variavel,
+                "MSE": mse[indice],
+                "MAE": mae[indice],
+                "RMSE": rmse[indice],
+            }
+        )
 
-caminho_metricas = Path(__file__).resolve().parent / "metricas_soft_sensor_S_IN.csv"
+metricas = pd.DataFrame(linhas_metricas)
+
+caminho_metricas = Path(__file__).resolve().parent / "metricas_soft_sensor_BIOMASS.csv"
 metricas.to_csv(caminho_metricas)
 print(f"Métricas salvas em: {caminho_metricas}")
 
@@ -480,49 +501,59 @@ plt.figure(figsize=(10, 6))
 plt.plot(epocas, train_error_curve, label="Treino")
 plt.plot(epocas, val_error_curve, label="Validação")
 plt.xlabel("Época")
-plt.ylabel("MSE (alvo normalizado)")
+plt.ylabel("MSE (alvos normalizados)")
 plt.title("Curva de aprendizado da rede LSTM")
 plt.legend()
 plt.grid(True)
 plt.tight_layout()
 plt.savefig(
-    Path(__file__).resolve().parent / "curva_aprendizado_S_IN.png",
+    Path(__file__).resolve().parent / "curva_aprendizado_BIOMASS.png",
     dpi=300,
     bbox_inches="tight"
 )
 plt.show()
 
-#Comparando previsões e alvos do conjunto de teste
-y_alvo_teste = alvos_test.ravel()
-y_pred_teste = predicoes_test.ravel()
-limite_inferior = min(y_alvo_teste.min(), y_pred_teste.min())
-limite_superior = max(y_alvo_teste.max(), y_pred_teste.max())
+#Comparando previsões e alvos do conjunto de teste, por variável
+n_colunas = 3
+n_linhas = (len(target_cols) + n_colunas - 1) // n_colunas
+fig, axes = plt.subplots(n_linhas, n_colunas, figsize=(15, 5 * n_linhas), squeeze=False)
 
-plt.figure(figsize=(7, 7))
-plt.scatter(y_alvo_teste, y_pred_teste, alpha=0.65, label="Amostras de teste")
-plt.plot(
-    [limite_inferior, limite_superior],
-    [limite_inferior, limite_superior],
-    "r--",
-    label="Previsão ideal"
-)
-plt.xlabel("Alvo real eff_S_IN")
-plt.ylabel("Previsão eff_S_IN")
-plt.title("Previsão versus alvo - conjunto de teste")
-plt.legend()
-plt.grid(True)
-plt.tight_layout()
-plt.savefig(
-    Path(__file__).resolve().parent / "predito_vs_alvo_teste_S_IN.png",
+for indice, variavel in enumerate(target_cols):
+    ax = axes.flat[indice]
+    y_alvo_teste = alvos_test[:, indice]
+    y_pred_teste = predicoes_test[:, indice]
+    limite_inferior = min(y_alvo_teste.min(), y_pred_teste.min())
+    limite_superior = max(y_alvo_teste.max(), y_pred_teste.max())
+
+    ax.scatter(y_alvo_teste, y_pred_teste, alpha=0.65, label="Amostras de teste")
+    ax.plot(
+        [limite_inferior, limite_superior],
+        [limite_inferior, limite_superior],
+        "r--",
+        label="Previsão ideal"
+    )
+    ax.set_xlabel(f"Alvo real {variavel}")
+    ax.set_ylabel(f"Previsão {variavel}")
+    ax.set_title(variavel)
+    ax.legend()
+    ax.grid(True)
+
+for ax in axes.flat[len(target_cols):]:
+    ax.set_visible(False)
+
+fig.suptitle("Previsão versus alvo - conjunto de teste")
+fig.tight_layout()
+fig.savefig(
+    Path(__file__).resolve().parent / "predito_vs_alvo_teste_BIOMASS.png",
     dpi=300,
     bbox_inches="tight"
 )
 plt.show()
 
-#Comparando eff_S_IN previsto e real ao longo do tempo no conjunto de teste
+#Comparando biomassas previstas e reais ao longo do tempo no conjunto de teste
 tempos_test_por_experimento = [
     df["t"].to_numpy()[X_test.shape[1] - 1:]
-    for df in filter_columns(exp_test, out_liq_nitro)
+    for df in filter_columns(exp_test, out_liq_biomass)
 ]
 nomes_exp_teste = (
     chaves_resultados_degrau[-teste:]
@@ -533,29 +564,35 @@ if sum(len(tempos) for tempos in tempos_test_por_experimento) != len(alvos_test)
     raise ValueError("Os tempos de teste não estão alinhados aos alvos previstos.")
 
 fig, axes = plt.subplots(
+    len(target_cols),
     len(tempos_test_por_experimento),
-    1,
-    figsize=(12, 4 * len(tempos_test_por_experimento)),
-    sharex=True,
+    figsize=(7 * len(tempos_test_por_experimento), 3.5 * len(target_cols)),
+    sharex="col",
     squeeze=False
 )
 
 inicio = 0
-for indice, (ax, tempos) in enumerate(zip(axes.flat, tempos_test_por_experimento)):
+for indice_exp, tempos in enumerate(tempos_test_por_experimento):
     fim = inicio + len(tempos)
-    ax.plot(tempos, alvos_test[inicio:fim, 0], label="Alvo")
-    ax.plot(tempos, predicoes_test[inicio:fim, 0], label="Predição")
-    ax.set_title(nomes_exp_teste[indice])
-    ax.set_ylabel("eff_S_IN")
-    ax.legend()
-    ax.grid(True)
+    for indice_var, variavel in enumerate(target_cols):
+        ax = axes[indice_var, indice_exp]
+        ax.plot(tempos, alvos_test[inicio:fim, indice_var], label="Alvo")
+        ax.plot(tempos, predicoes_test[inicio:fim, indice_var], label="Predição")
+        ax.set_ylabel(variavel)
+        ax.grid(True)
+        if indice_var == 0:
+            ax.set_title(nomes_exp_teste[indice_exp])
+        if indice_var == 0 and indice_exp == 0:
+            ax.legend()
     inicio = fim
 
-axes.flat[-1].set_xlabel("Tempo (t)")
-fig.suptitle("eff_S_IN previsto e real ao longo do tempo - teste")
+for ax in axes[-1, :]:
+    ax.set_xlabel("Tempo (t)")
+
+fig.suptitle("Biomassas previstas e reais ao longo do tempo - teste")
 fig.tight_layout()
 fig.savefig(
-    Path(__file__).resolve().parent / "s_in_teste_tempo_S_IN.png",
+    Path(__file__).resolve().parent / "biomassas_teste_tempo_BIOMASS.png",
     dpi=300,
     bbox_inches="tight"
 )
