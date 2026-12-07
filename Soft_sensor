@@ -1,9 +1,11 @@
 import pandas as pd
 from pathlib import Path
+import copy
 import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader, TensorDataset
 import numpy as np
+import matplotlib.pyplot as plt
 
 
 #Realizando leituras de csv
@@ -68,11 +70,16 @@ chaves_resultados_stoch = list(resultados_stoch.keys())
 #Separando os dados de treinamento e teste para cada experimento
 #Experimentos 0 - 3 servirão como treinamento, enquanto os experimentos 4 servirão como teste.
 #Experimentos reservados para teste 
-teste = 1
+teste = 1 #último exp reservado para teste
+validação = 2 #penúltimo exp reservado para validação
 #Experimentos Degrau
 experimentos_degrau_treinamento = [
     resultados_degrau[chaves_resultados_degrau[i]] 
-    for i in range(len(chaves_resultados_degrau)-teste)]
+    for i in range(len(chaves_resultados_degrau)-validação)]
+
+experimentos_degrau_validação = [
+    resultados_degrau[chaves_resultados_degrau[i]] 
+    for i in range(len(chaves_resultados_degrau)-validação, len(chaves_resultados_degrau)- teste)]
 
 experimentos_degrau_teste = [
     resultados_degrau[chaves_resultados_degrau[i]] 
@@ -81,7 +88,11 @@ experimentos_degrau_teste = [
 #Experimentos Estocásticos
 experimentos_stoch_treinamento = [
     resultados_stoch[chaves_resultados_stoch[i]] 
-    for i in range(len(chaves_resultados_stoch)-teste)]
+    for i in range(len(chaves_resultados_stoch)-validação)]
+
+experimentos_stoch_validação = [
+    resultados_stoch[chaves_resultados_stoch[i]] 
+    for i in range(len(chaves_resultados_stoch)-validação, len(chaves_resultados_stoch)-teste)]
 
 experimentos_stoch_teste = [
     resultados_stoch[chaves_resultados_stoch[i]] 
@@ -89,15 +100,12 @@ experimentos_stoch_teste = [
 
 
 exp_train = experimentos_degrau_treinamento + experimentos_stoch_treinamento
+exp_val = experimentos_degrau_validação + experimentos_stoch_validação
 exp_test = experimentos_degrau_teste + experimentos_stoch_teste
 
 #Definindo as variáveis de entrada e saída para cada experimento
 #Variáveis de entrada - Simulação das análises de uma planta de tratamento de esgoto
 in_var = ['t', 'HRT','pH', 'alk_hco3', 'alk_vfa', 'alk_total', 
-          'acidez_volatil_total', 'ts_inf', 'vss_inf', 'ts_eff', 'vss_eff', 
-          'cod_inf', 'cod_eff', 'tan_inf', 'tan_eff', 'fan_eff']
-
-in_var_no_t = [ 'HRT','pH', 'alk_hco3', 'alk_vfa', 'alk_total', 
           'acidez_volatil_total', 'ts_inf', 'vss_inf', 'ts_eff', 'vss_eff', 
           'cod_inf', 'cod_eff', 'tan_inf', 'tan_eff', 'fan_eff']
 
@@ -128,6 +136,7 @@ def filter_columns(df_list, var_list):
     return df_list
 
 exp_train_var_x = filter_columns(exp_train, in_var)
+exp_val_var_x = filter_columns(exp_val, in_var)
 exp_test_var_x = filter_columns(exp_test, in_var)
 
 exp_train_var_y_gas = filter_columns(exp_train, out_gas_var)
@@ -135,6 +144,7 @@ exp_train_var_y_liq = filter_columns(exp_train, out_liq_var)
 exp_train_var_y_liq_vfa = filter_columns(exp_train, out_liq_vfa)
 
 exp_train_var_y_liq_nitro = filter_columns(exp_train, out_liq_nitro)
+exp_val_var_y_liq_nitro = filter_columns(exp_val, out_liq_nitro)
 exp_test_var_y_liq_nitro = filter_columns(exp_test, out_liq_nitro)
 
 exp_train_var_y_liq_biomass = filter_columns(exp_train, out_liq_biomass)
@@ -163,36 +173,70 @@ def min_max_normalize(df_list, var_list, fit_df_list=None):
 
     return df_list
 
+
+#Função de captura dos parâmetros de normalização
+def norm_param(referencia, coluna):
+    ref = pd.concat(referencia, ignore_index=True)[coluna]
+    alvo_min = ref.min()
+    alvo_amplitude = ref.max() - alvo_min
+    if alvo_amplitude == 0:
+        alvo_amplitude = 1
+    return alvo_min, alvo_amplitude
+
+
+#Função de retorno da normalização
+def converter_escala_original(valores_normalizados, params_normalizacao):
+    minimo, amplitude = params_normalizacao
+    return np.asarray(valores_normalizados) * amplitude + minimo
+
+#Normalizando os dados de entrada e saída para treinamento e teste
+#Dados de entrada
 normalization_reference = [
-    df.loc[:, in_var_no_t].copy() for df in exp_train_var_x
+    df.loc[:, in_var[1:]].copy() for df in exp_train_var_x
 ]
 normalization_reference_out = [
     df.loc[:, out_liq_nitro[1:]].copy() for df in exp_train_var_y_liq_nitro
 ]
-exp_train_var_x = min_max_normalize(exp_train_var_x, in_var_no_t)
+params_escala_alvo = norm_param(normalization_reference_out, "eff_S_IN")
+exp_train_var_x = min_max_normalize(exp_train_var_x, in_var[1:])
+
+exp_val_var_x = min_max_normalize(
+    exp_val_var_x, in_var[1:],
+    fit_df_list=normalization_reference
+) 
 exp_test_var_x = min_max_normalize(
     exp_test_var_x,
-    in_var_no_t,
+    in_var[1:],
     fit_df_list=normalization_reference
 )
-
+#Dados de saída
 exp_train_var_y_liq_nitro = min_max_normalize(
     exp_train_var_y_liq_nitro, 
     out_liq_nitro[1:])
+exp_val_var_y_liq_nitro = min_max_normalize(
+    exp_val_var_y_liq_nitro,
+    out_liq_nitro[1:],
+    fit_df_list=normalization_reference_out
+)
 exp_test_var_y_liq_nitro = min_max_normalize(
     exp_test_var_y_liq_nitro,
     out_liq_nitro[1:],
     fit_df_list=normalization_reference_out
 )
 
+
 #Eliminando a coluna de tempo e análises de nitrogenio dos dados de entrada
 for df in exp_train_var_x:
     df.drop(columns=['t', 'tan_inf', 'tan_eff', 'fan_eff'], inplace=True)
+for df in exp_val_var_x:
+    df.drop(columns = ['t', 'tan_inf', 'tan_eff', 'fan_eff'], inplace=True )
 for df in exp_test_var_x:
     df.drop(columns=['t', 'tan_inf', 'tan_eff', 'fan_eff'], inplace=True)
 #Eliminando a coluna de tempo e análises de nitrogenio dos dados de saída
 for df in exp_train_var_y_liq_nitro:
     df.drop(columns=['t'], inplace=True)
+for df in exp_val_var_y_liq_nitro:
+    df.drop(columns = ['t'], inplace=True)
 for df in exp_test_var_y_liq_nitro:
     df.drop(columns=['t'], inplace=True)
 
@@ -218,14 +262,13 @@ def criar_janelas(experimentos_x, experimentos_y, feature_cols, sequence_length=
 #Aplicando aos dataframes de treinamento e teste
 feature_cols = exp_train_var_x[0].columns.tolist()
 X_train, y_train = criar_janelas(exp_train_var_x, exp_train_var_y_liq_nitro, feature_cols)
+X_val, y_val = criar_janelas(exp_val_var_x, exp_val_var_y_liq_nitro, feature_cols)
 X_test, y_test = criar_janelas(exp_test_var_x, exp_test_var_y_liq_nitro, feature_cols)
 
-
-
-print(exp_train_var_x[0])
-print(exp_test_var_x[0])
-print(exp_train_var_y_liq_nitro[0])
-print(exp_test_var_y_liq_nitro[0])
+#print(exp_train_var_x[0])
+#print(exp_test_var_x[0])
+#print(exp_train_var_y_liq_nitro[0])
+#print(exp_test_var_y_liq_nitro[0])
 
 
 #Implementando uma rede LSTM para soft sensor
@@ -245,31 +288,254 @@ class SoftSensorLSTM(nn.Module):
         return self.output(sequencia[:, -1, :])
 
 #Carregando os dados de treinamento em um DataLoader
-dataset = TensorDataset(
+dataset_train = TensorDataset(
     torch.from_numpy(X_train),
     torch.from_numpy(y_train)
 )
-#Construindo o loader de dados para treinamento
-loader = DataLoader(dataset, batch_size=32, shuffle=True)
+
+dataset_val = TensorDataset(
+    torch.from_numpy(X_val),
+    torch.from_numpy(y_val)
+)
+
+dataset_test = TensorDataset(
+    torch.from_numpy(X_test),
+    torch.from_numpy(y_test)
+)
+
+#Construindo o loader de dados para treinamento, validação e teste
+loader_train = DataLoader(dataset_train, batch_size=32, shuffle=True)
+loader_val = DataLoader(dataset_val,batch_size=32, shuffle=False)
+loader_test = DataLoader(dataset_test, batch_size=32, shuffle=False)
+
 
 #Criando modelo, função de perda e otimizador
 model = SoftSensorLSTM(n_features=len(feature_cols))
-criterion = nn.MSELoss()
+criterion_MSE = nn.MSELoss()
 optimizer = torch.optim.Adam(model.parameters(), lr=0.001)
 
 #Loop de treinamento
-for epoch in range(100):
-    model.train()
-    perda_total = float(0)
 
-    for x_batch, y_batch in loader:
+#Curva de aprendizado
+val_error_curve = []
+train_error_curve = []
+
+max_epocas = 10000
+paciencia = 200
+min_delta = 1e-5
+melhor_perda_val = float("inf")
+melhor_perda_val_paciencia = float("inf")
+melhor_estado_modelo = None
+epocas_sem_melhora = 0
+
+for epoch in range(max_epocas):
+    #Etapa de treinamento
+    model.train()
+    loss_train = 0.0
+
+    for x_batch, y_batch in loader_train:
         optimizer.zero_grad()
         y_pred = model(x_batch)
-        loss = criterion(y_pred, y_batch)
+        loss = criterion_MSE(y_pred, y_batch)
         loss.backward()
         optimizer.step()
 
-        perda_total += loss.item() * x_batch.size(0)
+        loss_train += loss.item() * x_batch.size(0)
+    #Etapa de validação
+    loss_val = 0.0
+    model.eval()
+    with torch.no_grad():
+        for x_batch, y_batch in loader_val:
+            y_pred = model(x_batch)
+            loss = criterion_MSE(y_pred, y_batch)
+            loss_val += loss.item() * x_batch.size(0)
+    #Armazenando pontos da curva e variáveis
+    perda_val_media = loss_val/len(dataset_val)
+    perda__train_media = loss_train/len(dataset_train)
 
-    perda_media = perda_total
-    print(f"Época {epoch + 1}: perda total = {perda_media:.8f}")
+    val_error_curve.append(perda_val_media)
+    train_error_curve.append(perda__train_media)
+
+    print(f"Época {epoch + 1}: perda treino media = {perda__train_media:.8f}")
+    print(f"Época {epoch + 1}: perda validacao media = {perda_val_media:.8f}")
+
+    if not np.isfinite(perda_val_media):
+        raise ValueError("A perda de validação não é finita; interrompendo o treinamento.")
+
+    if perda_val_media < melhor_perda_val:
+        melhor_perda_val = perda_val_media
+        melhor_estado_modelo = copy.deepcopy(model.state_dict())
+
+    if perda_val_media < melhor_perda_val_paciencia - min_delta:
+        melhor_perda_val_paciencia = perda_val_media
+        epocas_sem_melhora = 0
+    else:
+        epocas_sem_melhora += 1
+
+    if epocas_sem_melhora >= paciencia:
+        print(f"Early stopping na época {epoch + 1}.")
+        break
+
+if melhor_estado_modelo is None:
+    raise RuntimeError("Nenhum estado válido do modelo foi salvo durante o treinamento.")
+
+model.load_state_dict(melhor_estado_modelo)
+print(f"Melhor perda de validação: {melhor_perda_val:.8f}")
+
+#Realizando inferência para treino, validação e teste
+predicoes_train = []
+predicoes_val = []
+predicoes_test = []
+
+alvos_train = []
+alvos_val = []
+alvos_test = []
+
+model.eval()
+
+#Set de Treino
+with torch.no_grad():
+    for x_batch, y_batch in loader_train:
+        y_pred = model(x_batch)
+        predicoes_train.append(y_pred.cpu().numpy())
+        alvos_train.append(y_batch.cpu().numpy())
+
+predicoes_train = np.concatenate(predicoes_train, axis = 0)
+alvos_train = np.concatenate(alvos_train, axis=0)
+#Set de validação
+with torch.no_grad():
+    for x_batch, y_batch in loader_val:
+        y_pred = model(x_batch)
+        predicoes_val.append(y_pred.cpu().numpy())
+        alvos_val.append(y_batch.cpu().numpy())
+
+predicoes_val = np.concatenate(predicoes_val, axis = 0)
+alvos_val = np.concatenate(alvos_val, axis=0)
+#Set de teste
+with torch.no_grad():
+    for x_batch, y_batch in loader_test:
+        y_pred = model(x_batch)
+        predicoes_test.append(y_pred.cpu().numpy())
+        alvos_test.append(y_batch.cpu().numpy())
+
+predicoes_test = np.concatenate(predicoes_test, axis = 0)
+alvos_test = np.concatenate(alvos_test, axis=0)
+
+#Convertendo previsões e alvos para a escala original de eff_S_IN
+predicoes_train = converter_escala_original(predicoes_train, params_escala_alvo)
+alvos_train = converter_escala_original(alvos_train, params_escala_alvo)
+predicoes_val = converter_escala_original(predicoes_val, params_escala_alvo)
+alvos_val = converter_escala_original(alvos_val, params_escala_alvo)
+predicoes_test = converter_escala_original(predicoes_test, params_escala_alvo)
+alvos_test = converter_escala_original(alvos_test, params_escala_alvo)
+
+def calcular_erros(pred, alvo):
+    erros =  pred - alvo
+
+    mse = np.mean(erros**2)
+    mae = np.mean(np.abs(erros))
+    rmse = np.sqrt(np.mean(erros**2))
+    return mse, mae, rmse
+
+erro_train = calcular_erros(predicoes_train, alvos_train)
+erro_val = calcular_erros(predicoes_val, alvos_val)
+erro_test = calcular_erros(predicoes_test, alvos_test)
+
+metricas = pd.DataFrame(
+    {
+        "MSE": [erro_train[0], erro_val[0], erro_test[0]],
+        "MAE": [erro_train[1], erro_val[1], erro_test[1]],
+        "RMSE": [erro_train[2], erro_val[2], erro_test[2]],
+    },
+    index=["Treino", "Validação", "Teste"]
+)
+metricas.index.name = "Conjunto"
+
+caminho_metricas = Path(__file__).resolve().parent / "metricas_soft_sensor_S_IN.csv"
+metricas.to_csv(caminho_metricas)
+print(f"Métricas salvas em: {caminho_metricas}")
+
+
+
+#Plotando curvas de aprendizado
+epocas = range(1, len(train_error_curve) + 1)
+
+plt.figure(figsize=(10, 6))
+plt.plot(epocas, train_error_curve, label="Treino")
+plt.plot(epocas, val_error_curve, label="Validação")
+plt.xlabel("Época")
+plt.ylabel("MSE (alvo normalizado)")
+plt.title("Curva de aprendizado da rede LSTM")
+plt.legend()
+plt.grid(True)
+plt.tight_layout()
+plt.show()
+
+#Comparando previsões e alvos do conjunto de teste
+y_alvo_teste = alvos_test.ravel()
+y_pred_teste = predicoes_test.ravel()
+limite_inferior = min(y_alvo_teste.min(), y_pred_teste.min())
+limite_superior = max(y_alvo_teste.max(), y_pred_teste.max())
+
+plt.figure(figsize=(7, 7))
+plt.scatter(y_alvo_teste, y_pred_teste, alpha=0.65, label="Amostras de teste")
+plt.plot(
+    [limite_inferior, limite_superior],
+    [limite_inferior, limite_superior],
+    "r--",
+    label="Previsão ideal"
+)
+plt.xlabel("Alvo real eff_S_IN")
+plt.ylabel("Previsão eff_S_IN")
+plt.title("Previsão versus alvo - conjunto de teste")
+plt.legend()
+plt.grid(True)
+plt.tight_layout()
+plt.savefig(
+    Path(__file__).resolve().parent / "predito_vs_alvo_teste.png",
+    dpi=300,
+    bbox_inches="tight"
+)
+plt.show()
+
+#Comparando eff_S_IN previsto e real ao longo do tempo no conjunto de teste
+tempos_test_por_experimento = [
+    df["t"].to_numpy()[X_test.shape[1] - 1:]
+    for df in filter_columns(exp_test, out_liq_nitro)
+]
+nomes_exp_teste = (
+    chaves_resultados_degrau[-teste:]
+    + chaves_resultados_stoch[-teste:]
+)
+
+if sum(len(tempos) for tempos in tempos_test_por_experimento) != len(alvos_test):
+    raise ValueError("Os tempos de teste não estão alinhados aos alvos previstos.")
+
+fig, axes = plt.subplots(
+    len(tempos_test_por_experimento),
+    1,
+    figsize=(12, 4 * len(tempos_test_por_experimento)),
+    sharex=True,
+    squeeze=False
+)
+
+inicio = 0
+for indice, (ax, tempos) in enumerate(zip(axes.flat, tempos_test_por_experimento)):
+    fim = inicio + len(tempos)
+    ax.plot(tempos, alvos_test[inicio:fim, 0], label="Alvo")
+    ax.plot(tempos, predicoes_test[inicio:fim, 0], label="Predição")
+    ax.set_title(nomes_exp_teste[indice])
+    ax.set_ylabel("eff_S_IN")
+    ax.legend()
+    ax.grid(True)
+    inicio = fim
+
+axes.flat[-1].set_xlabel("Tempo (t)")
+fig.suptitle("eff_S_IN previsto e real ao longo do tempo - teste")
+fig.tight_layout()
+fig.savefig(
+    Path(__file__).resolve().parent / "s_in_teste_tempo.png",
+    dpi=300,
+    bbox_inches="tight"
+)
+plt.show()
