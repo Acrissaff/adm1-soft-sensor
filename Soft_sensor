@@ -1,11 +1,21 @@
 import pandas as pd
 from pathlib import Path
 import copy
+import random
 import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader, TensorDataset
 import numpy as np
 import matplotlib.pyplot as plt
+
+SEED = 42
+random.seed(SEED)
+np.random.seed(SEED)
+torch.manual_seed(SEED)
+if torch.cuda.is_available():
+    torch.cuda.manual_seed_all(SEED)
+torch.backends.cudnn.deterministic = True
+torch.backends.cudnn.benchmark = False
 
 
 #Realizando leituras de csv
@@ -304,7 +314,13 @@ dataset_test = TensorDataset(
 )
 
 #Construindo o loader de dados para treinamento, validação e teste
-loader_train = DataLoader(dataset_train, batch_size=32, shuffle=True)
+generator = torch.Generator().manual_seed(SEED)
+loader_train = DataLoader(
+    dataset_train,
+    batch_size=32,
+    shuffle=True,
+    generator=generator
+)
 loader_val = DataLoader(dataset_val,batch_size=32, shuffle=False)
 loader_test = DataLoader(dataset_test, batch_size=32, shuffle=False)
 
@@ -469,6 +485,11 @@ plt.title("Curva de aprendizado da rede LSTM")
 plt.legend()
 plt.grid(True)
 plt.tight_layout()
+plt.savefig(
+    Path(__file__).resolve().parent / "curva_aprendizado_S_IN.png",
+    dpi=300,
+    bbox_inches="tight"
+)
 plt.show()
 
 #Comparando previsões e alvos do conjunto de teste
@@ -492,7 +513,7 @@ plt.legend()
 plt.grid(True)
 plt.tight_layout()
 plt.savefig(
-    Path(__file__).resolve().parent / "predito_vs_alvo_teste.png",
+    Path(__file__).resolve().parent / "predito_vs_alvo_teste_S_IN.png",
     dpi=300,
     bbox_inches="tight"
 )
@@ -534,7 +555,7 @@ axes.flat[-1].set_xlabel("Tempo (t)")
 fig.suptitle("eff_S_IN previsto e real ao longo do tempo - teste")
 fig.tight_layout()
 fig.savefig(
-    Path(__file__).resolve().parent / "s_in_teste_tempo.png",
+    Path(__file__).resolve().parent / "s_in_teste_tempo_S_IN.png",
     dpi=300,
     bbox_inches="tight"
 )
