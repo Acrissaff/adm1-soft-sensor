@@ -9,9 +9,9 @@ from qsdsan.process_models import mass2mol_conversion, T_correction_factor
 from qsdsan.utils import time_printer
 from qsdsan.unit_operations import DynamicInfluent as DI
 
-#Ajustar para o caminho da sua máquina, onde estão os arquivos de entrada e saída dos experimentos 
-exp_stoch_path = Path(r'C:\Users\ACRIS\Documents\0 - PEQ\Cursos\Aprendizado de Máquina\Projeto\Experimentos\Experimentos Estocásticos')
-exp_degrau_path = Path(r'C:\Users\ACRIS\Documents\0 - PEQ\Cursos\Aprendizado de Máquina\Projeto\Experimentos\Experimentos Degrau')
+PROJECT_DIR = Path(__file__).resolve().parent
+exp_stoch_path = PROJECT_DIR / "Experimentos" / "Experimentos Estocásticos"
+exp_degrau_path = PROJECT_DIR / "Experimentos" / "Experimentos Degrau"
 
 
 def run_adm1_dynamic_simulation(pasta_experimentos, experimento):
@@ -36,10 +36,10 @@ def run_adm1_dynamic_simulation(pasta_experimentos, experimento):
     #Definindo caminhos para os arquivos de entrada e saída
     if pasta_experimentos == exp_stoch_path:
         df_influent = exp_stoch_path / f'influent_data_with_stochastic_noise_{experimento}.csv'
-        plot_dir = Path(f"plots_stoch_{experimento}")
+        plot_dir = PROJECT_DIR / "plots" / f"plots_stoch_{experimento}"
     elif pasta_experimentos == exp_degrau_path:
         df_influent = exp_degrau_path / f'influent_data_with_step_changes_{experimento}.csv'
-        plot_dir = Path(f"plots_degrau_{experimento}")
+        plot_dir = PROJECT_DIR / "plots" / f"plots_degrau_{experimento}"
     else:
         return print("Caminho de experimento inválido. Por favor, escolha entre exp_stoch_path ou exp_degrau_path.")
 
@@ -328,18 +328,20 @@ def run_adm1_dynamic_simulation(pasta_experimentos, experimento):
         return tabela
 
     #Exportando dados em CSV: estados das correntes + variáveis de pós-processamento
+    result_dir = pasta_experimentos / "resultados"
+    result_dir.mkdir(parents=True, exist_ok=True)
     df_series = exportar(montar_tabela(
         tempo_nativo,
         inf.scope.record[:, :-1], inf.scope.record[:, -1],
         eff.scope.record[:, :-1], eff.scope.record[:, -1],
-        gas_states, gas_Q_m3d, nat), pasta_experimentos / fr'resultados\series_dyn{experimento}.csv')
+        gas_states, gas_Q_m3d, nat), result_dir / f"series_dyn{experimento}.csv")
 
     #Exportando dados em CSV: estados das correntes + variáveis de pós-processamento, reamostrados em grade de 1 h
     df_grade = exportar(montar_tabela(
         grade,
         estados_inf_grade * 1e3, reamostrar(inf.scope.record[:, -1], 'ffill'),
         estados_efl_grade * 1e3, reamostrar(eff.scope.record[:, -1]),
-        estados_gas_grade, reamostrar(gas_Q_m3d), reg), pasta_experimentos / fr'resultados\dataset_1h{experimento}.csv')
+        estados_gas_grade, reamostrar(gas_Q_m3d), reg), result_dir / f"dataset_1h{experimento}.csv")
 
     # Resumo numérico das grandezas derivadas na GRADE NATIVA, para conferência
     # (alcalinidade, acidez e sólidos em mg/L; as de alcalinidade/acidez como CaCO3)

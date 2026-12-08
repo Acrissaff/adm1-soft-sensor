@@ -71,3 +71,8 @@ Execuções, números, trechos de código, referências.
 | [0006](0006-solidos-no-pos-processamento.md) | Sólidos totais e voláteis no pós-processamento | proposta | 22/11/2026 |
 | [0007](0007-dqo-total-no-pos-processamento.md) | DQO total (influente e efluente) no pós-processamento | proposta | 22/11/2026 |
 | [0008](0008-exportacao-csv.md) | Exportação da série simulada em CSV | proposta | 22/11/2026 |
+| [0009](0009-separacao-por-experimento.md) | Separação dos conjuntos por experimento | aceita para o protótipo | 07/12/2026 |
+| [0010](0010-normalizacao-ajustada-no-treino.md) | Normalização ajustada somente no treino | aceita para o protótipo | 07/12/2026 |
+| [0011](0011-janelas-temporais-diarias-lstm.md) | Janelas temporais diárias na LSTM | proposta experimental | 07/12/2026 |
+| [0012](0012-tarefas-e-saidas-por-script.md) | Tarefas e saídas específicas por script | proposta experimental | 07/12/2026 |
+| [0013](0013-treinamento-validacao-e-avaliacao.md) | Treinamento com validação e avaliação separada | aceita para o protótipo | 07/12/2026 |

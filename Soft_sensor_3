@@ -19,10 +19,12 @@ torch.backends.cudnn.benchmark = False
 
 
 #Realizando leituras de csv
-influent_data_path_degrau = Path(r"C:\Users\ACRIS\Documents\0 - PEQ\Cursos\Aprendizado de Máquina\Projeto\Experimentos\Experimentos Degrau")
-influent_data_path_stoch = Path(r"C:\Users\ACRIS\Documents\0 - PEQ\Cursos\Aprendizado de Máquina\Projeto\Experimentos\Experimentos Estocásticos")
-result_path_degrau = Path(r"C:\Users\ACRIS\Documents\0 - PEQ\Cursos\Aprendizado de Máquina\Projeto\Experimentos\Experimentos Degrau\resultados")
-result_path_stoch = Path(r"C:\Users\ACRIS\Documents\0 - PEQ\Cursos\Aprendizado de Máquina\Projeto\Experimentos\Experimentos Estocásticos\resultados")
+PROJECT_DIR = Path(__file__).resolve().parent
+experiments_dir = PROJECT_DIR / "Experimentos"
+influent_data_path_degrau = experiments_dir / "Experimentos Degrau"
+influent_data_path_stoch = experiments_dir / "Experimentos Estocásticos"
+result_path_degrau = influent_data_path_degrau / "resultados"
+result_path_stoch = influent_data_path_stoch / "resultados"
 
 def read_influent_data_degrau():
     return { 
@@ -253,7 +255,7 @@ def criar_janelas(
     experimentos_y,
     feature_cols,
     target_cols,
-    sequence_length=7
+    sequence_length=14
 ):
     X_janelas = []
     y_alvos = []
@@ -292,11 +294,13 @@ X_test, y_test = criar_janelas(
 #Implementando uma rede LSTM para soft sensor
 #Construindo a classe do modelo LSTM
 class SoftSensorLSTM(nn.Module):
-    def __init__(self, n_features=15, hidden_size=32, n_outputs=7):
+    def __init__(self, n_features=15, hidden_size=1024, n_outputs=7, num_layers = 1, dropout = 0.0):
         super().__init__()
         self.lstm = nn.LSTM(
             input_size=n_features,
             hidden_size=hidden_size,
+            num_layers=num_layers,
+            dropout=dropout,
             batch_first=True
         )
         self.output = nn.Linear(hidden_size, n_outputs)
@@ -336,10 +340,12 @@ loader_test = DataLoader(dataset_test, batch_size=32, shuffle=False)
 #Criando modelo, função de perda e otimizador
 model = SoftSensorLSTM(
     n_features=len(feature_cols),
-    n_outputs=len(target_cols)
+    n_outputs=len(target_cols),
+    num_layers=1,
+    dropout=0.0,
 )
 criterion_MSE = nn.MSELoss()
-optimizer = torch.optim.Adam(model.parameters(), lr=0.001)
+optimizer = torch.optim.Adam(model.parameters(), lr=0.0001)
 
 #Loop de treinamento
 
@@ -348,7 +354,7 @@ val_error_curve = []
 train_error_curve = []
 
 max_epocas = 10000
-paciencia = 200
+paciencia = 50
 min_delta = 1e-5
 melhor_perda_val = float("inf")
 melhor_perda_val_paciencia = float("inf")

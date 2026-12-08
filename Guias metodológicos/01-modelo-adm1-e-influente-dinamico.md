@@ -29,7 +29,7 @@ biomassa digestora no reator.
 | Fase | Conteúdo | Situação |
 |---|---|---|
 | **1. Reator virtual** | Modelo robusto em ADM1 para síntese dos dados | em andamento |
-| **2. Soft-sensor** | Modelo que mapeia medições fáceis → variáveis de difícil medição | a iniciar |
+| **2. Soft-sensor** | Modelo que mapeia medições fáceis → variáveis de difícil medição | protótipo experimental em andamento |
 
 A Fase 1 fornece o campo de treinamento (rótulos completos, cenários controlados); a Fase 2
 é o produto final do projeto.
@@ -61,6 +61,8 @@ esperadas; os resultados numéricos não têm, por ora, valor de referência de 
 - [0006 — Sólidos no pós-processamento](decisoes/0006-solidos-no-pos-processamento.md)
 - [0007 — DQO total no pós-processamento](decisoes/0007-dqo-total-no-pos-processamento.md)
 - [0008 — Exportação da série simulada em CSV](decisoes/0008-exportacao-csv.md)
+- [Guia 02 — Desenvolvimento do soft sensor](02-desenvolvimento-do-soft-sensor.md)
+- Decisões do soft sensor: [0009](decisoes/0009-separacao-por-experimento.md) a [0013](decisoes/0013-treinamento-validacao-e-avaliacao.md)
 
 ## 6. Próximos passos
 
@@ -69,7 +71,7 @@ esperadas; os resultados numéricos não têm, por ora, valor de referência de 
 2. **Observáveis "fáceis"**: derivar do ADM1 as variáveis que o soft-sensor terá como entrada
    (alcalinidade, acidez, DQO), que não são estados do modelo.
 3. **Dataset rotulado**: exportar estados e observáveis em grade de tempo regular.
-4. **Soft-sensor**: definir a arquitetura do modelo e a estratégia de validação.
+4. **Soft-sensor**: validar a arquitetura experimental e consolidar a estratégia de amostragem, comparação e avaliação (Guia 02).
 
 ## 7. Referências
 

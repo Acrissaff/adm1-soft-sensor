@@ -19,10 +19,12 @@ torch.backends.cudnn.benchmark = False
 
 
 #Realizando leituras de csv
-influent_data_path_degrau = Path(r"C:\Users\ACRIS\Documents\0 - PEQ\Cursos\Aprendizado de Máquina\Projeto\Experimentos\Experimentos Degrau")
-influent_data_path_stoch = Path(r"C:\Users\ACRIS\Documents\0 - PEQ\Cursos\Aprendizado de Máquina\Projeto\Experimentos\Experimentos Estocásticos")
-result_path_degrau = Path(r"C:\Users\ACRIS\Documents\0 - PEQ\Cursos\Aprendizado de Máquina\Projeto\Experimentos\Experimentos Degrau\resultados")
-result_path_stoch = Path(r"C:\Users\ACRIS\Documents\0 - PEQ\Cursos\Aprendizado de Máquina\Projeto\Experimentos\Experimentos Estocásticos\resultados")
+PROJECT_DIR = Path(__file__).resolve().parent
+experiments_dir = PROJECT_DIR / "Experimentos"
+influent_data_path_degrau = experiments_dir / "Experimentos Degrau"
+influent_data_path_stoch = experiments_dir / "Experimentos Estocásticos"
+result_path_degrau = influent_data_path_degrau / "resultados"
+result_path_stoch = influent_data_path_stoch / "resultados"
 
 def read_influent_data_degrau():
     return { 

@@ -116,6 +116,7 @@ Execuções, números, referências.
 | Etapa | Guia | Status | Data |
 |---|---|---|---|
 | 01 — Contexto, objetivos e visão do projeto | [01-modelo-adm1-e-influente-dinamico.md](01-modelo-adm1-e-influente-dinamico.md) | concluído | 21/11/2026 |
+| 02 — Desenvolvimento do soft sensor | [02-desenvolvimento-do-soft-sensor.md](02-desenvolvimento-do-soft-sensor.md) | em andamento | 07/12/2026 |
 
 ## Rotina ao final de cada etapa
 

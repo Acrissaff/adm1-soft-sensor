@@ -1,7 +1,13 @@
 from ast import For
+from pathlib import Path
 
 import pandas as pd
 import numpy as np
+
+PROJECT_DIR = Path(__file__).resolve().parent
+EXPERIMENTS_DIR = PROJECT_DIR / "Experimentos"
+DEGRAU_DIR = EXPERIMENTS_DIR / "Experimentos Degrau"
+STOCHASTIC_DIR = EXPERIMENTS_DIR / "Experimentos Estocásticos"
 
 # Conversion from kg/m3 to mg/L for the DynamicInfluent CSV
 Fac = 1000
@@ -94,6 +100,10 @@ bounds = {
 }
 
 def simular_experimentos(experiments=5):
+    output_dir = STOCHASTIC_DIR
+    plot_dir = output_dir / "plots"
+    output_dir.mkdir(parents=True, exist_ok=True)
+    plot_dir.mkdir(parents=True, exist_ok=True)
 
     for x in range(experiments):
 
@@ -105,10 +115,10 @@ def simular_experimentos(experiments=5):
         import matplotlib.pyplot as plt
         plot = df_noise[['t','X_c', 'X_ch', 'X_pr', 'X_li','X_I', 'Q']].plot(x='t', subplots=True, figsize=(15, 10), title='Influent Data with Stochastic Noise')
         #Salvando a figura em um arquivo PNG
-        plt.savefig(f'influent_data_with_stochastic_noise_{x}.png', dpi=300)
-        plt.show()
+        plt.savefig(plot_dir / f'influent_data_with_stochastic_noise_{x}.png', dpi=300)
+        plt.close()
 
-        df_noise.to_csv(f'influent_data_with_stochastic_noise_{x}.csv', index=False)
+        df_noise.to_csv(output_dir / f'influent_data_with_stochastic_noise_{x}.csv', index=False)
 
 
 def degraus(df, var = 'Q', dur = [50], step = [100], start = [60]):
@@ -121,6 +131,11 @@ def degraus(df, var = 'Q', dur = [50], step = [100], start = [60]):
     return df_degraus
 
 def simular_degraus(degraus_list):
+    output_dir = DEGRAU_DIR
+    plot_dir = output_dir / "plots"
+    output_dir.mkdir(parents=True, exist_ok=True)
+    plot_dir.mkdir(parents=True, exist_ok=True)
+
     i = 0
     for exp in degraus_list:
         dur = exp['dur']
@@ -131,10 +146,10 @@ def simular_degraus(degraus_list):
         import matplotlib.pyplot as plt
         plot = df_degraus[['t','Q']].plot(x='t', subplots=True, figsize=(15, 10), title='Influent Data with Step Changes')
         #Salvando a figura em um arquivo PNG
-        plt.savefig(f'influent_data_with_step_changes_{i}.png', dpi=300)
-        plt.show()
+        plt.savefig(plot_dir / f'influent_data_with_step_changes_{i}.png', dpi=300)
+        plt.close()
 
-        df_degraus.to_csv(f'influent_data_with_step_changes_{i}.csv', index=False)
+        df_degraus.to_csv(output_dir / f'influent_data_with_step_changes_{i}.csv', index=False)
         i += 1
 
 
@@ -173,5 +188,5 @@ degraus_list = [degrau_1, degrau_2, degrau_3, degrau_4, degrau_5]
 simular_degraus(degraus_list)
 
 #Para simular 5 experimentos com ruído estocástico, descomente a linha abaixo
-#simular_experimentos(experiments=5)
+simular_experimentos(experiments=5)
 
